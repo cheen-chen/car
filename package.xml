@@ -1,0 +1,28 @@
+<?xml version="1.0"?>
+<package format="2">
+  <name>aps_auto_determination</name>
+  <version>1.0.0</version>
+  <description>RTRC4S APS 自动泊车系统（ROS1 底盘通信版，纯 Python 节点，免编译自定义消息）</description>
+
+  <maintainer email="team@example.com">APS Team</maintainer>
+  <license>MIT</license>
+
+  <buildtool_depend>catkin</buildtool_depend>
+
+  <build_depend>rospy</build_depend>
+  <build_depend>std_msgs</build_depend>
+  <build_depend>geometry_msgs</build_depend>
+  <build_depend>nav_msgs</build_depend>
+  <build_depend>tf2_msgs</build_depend>
+
+  <exec_depend>rospy</exec_depend>
+  <exec_depend>std_msgs</exec_depend>
+  <exec_depend>geometry_msgs</exec_depend>
+  <exec_depend>nav_msgs</exec_depend>
+  <exec_depend>tf2_msgs</exec_depend>
+  <exec_depend>python3-serial</exec_depend>
+  <exec_depend>python3-numpy</exec_depend>
+  <exec_depend>python3-opencv</exec_depend>
+
+  <export/>
+</package>

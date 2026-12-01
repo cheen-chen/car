@@ -1,0 +1,146 @@
+<?xml version="1.0"?>
+<launch>
+  <!-- ======================================================================
+       RTRC4S APS 自动泊车系统 ROS1 启动文件（纯 Python 标准消息，免编译 msg）
+
+       车端免 catkin_make 直接运行方式：
+         source /opt/ros/melodic/setup.bash
+         export ROS_PACKAGE_PATH=$(pwd):$ROS_PACKAGE_PATH
+         roslaunch aps_auto_determination aps_ros1.launch
+
+       注意：
+       1. 若 Jetson GPIO 访问需要 root 权限（未将用户加入 gpio 组），
+          可传参：aps_prefix:="sudo -E"
+       2. 默认仅拉起底盘与 APS 主控（LKS 建议提前 9s 独立启动待曝光稳定），
+          如需在 launch 内同时启动 LKS，可设 launch_lks:=true
+       3. APS 默认等待终端输入 go 后发车；若 roslaunch 无 TTY（stdin 立即 EOF），
+          可设 no_start_gate:=true 跳过门控（仅调试用，比赛请保持 false）
+       ====================================================================== -->
+
+  <!-- 底盘串口与 ROS1 参数 -->
+  <arg name="port" default="/dev/ttyTHS1"/>
+  <arg name="baud" default="115200"/>
+  <arg name="apply_trans_ratio" default="false"/>
+  <arg name="steer_sign" default="-1"/>
+  <arg name="wheel_base" default="0.25"/>
+  <arg name="tx_rate" default="100.0"/>
+  <arg name="odom_rate" default="30.0"/>
+  <arg name="cmd_timeout" default="2.0"/>
+  <arg name="duty_control" default="0"/>
+  <arg name="telemetry_print_interval" default="2.0"/>
+
+  <!-- APS 主控参数 -->
+  <arg name="duty" default="0.061"/>
+  <arg name="servo_center" default="1540"/>
+  <arg name="left_steer_trim" default="0"/>
+  <arg name="right_steer_trim" default="0"/>
+  <arg name="symmetric_steer_clamp" default="true"/>
+  <arg name="center_align_max_cm" default="38.0"/>
+  <arg name="center_align_sum_max_cm" default="60.0"/>
+  <arg name="center_align_max_offset" default="70"/>
+  <arg name="vel_scale" default="1.0"/>
+  <arg name="stop_wait" default="0.50"/>
+  <arg name="parked_settle_time" default="1.20"/>
+  <arg name="feedback_stale_timeout" default="1.0"/>
+  <arg name="ultra_crosstalk_delay" default="0.015"/>
+  <arg name="median_window" default="3"/>
+  <arg name="open_loop" default="false"/>
+  <arg name="inter_cruise_time" default="0.8"/>
+  <arg name="inter_cruise_distance" default="0.12"/>
+  <arg name="final_cruise_time" default="3.0"/>
+  <arg name="no_track_order_prior" default="false"/>
+  <arg name="near_avoid_cm" default="12.0"/>
+  <arg name="max_near_escape" default="2"/>
+  <arg name="finish_trigger_y" default="0.78"/>
+  <arg name="finish_cross_offset" default="0.15"/>
+  <arg name="post_finish_curve_distance" default="0.50"/>
+  <arg name="post_finish_curve_time" default="2.4"/>
+  <arg name="curve_ff_offset" default="500"/>
+  <arg name="curve_duty_offset" default="0.012"/>
+  <arg name="cruise_steer_gain" default="0.75"/>
+  <arg name="cruise_deadband" default="10"/>
+  <arg name="cruise_max_offset" default="200"/>
+  <arg name="cruise_servo_alpha" default="0.55"/>
+  <arg name="cruise_max_step" default="35"/>
+  <arg name="post_exit_straight_time" default="0.15"/>
+  <arg name="lks_center" default="1530"/>
+  <arg name="threshold" default="42.0"/>
+  <!-- APS 默认启动门控：需在终端输入 go 才发车；roslaunch 无 TTY 时设 true 跳过 -->
+  <arg name="no_start_gate" default="false"/>
+  <arg name="aps_prefix" default=""/>
+
+  <!-- 可选同时拉起 LKS 视觉节点 -->
+  <arg name="launch_lks" default="false"/>
+  <arg name="headless" default="true"/>
+  <arg name="roi_ae" default="true"/>
+
+  <!-- LKS 车道线检测（写入 /dev/shm/aps_lks.dat 与 /dev/shm/aps_lks_ext.dat） -->
+  <node if="$(arg launch_lks)"
+        name="lkas_node"
+        pkg="aps_auto_determination"
+        type="Python_4S_LKAS_20241119V1.py"
+        args="$(eval ('--headless ' if arg('headless') else '') + ('--roi-ae' if arg('roi_ae') else ''))"
+        output="screen"/>
+
+  <!-- 蜂鸟底盘 ROS1 控制节点 -->
+  <node name="chassis_control"
+        pkg="aps_auto_determination"
+        type="Python_4S_chassis_control_20251104V1.py"
+        output="screen">
+    <param name="port" value="$(arg port)"/>
+    <param name="baud" value="$(arg baud)"/>
+    <param name="apply_trans_ratio" value="$(arg apply_trans_ratio)"/>
+    <param name="steer_sign" value="$(arg steer_sign)"/>
+    <param name="wheel_base" value="$(arg wheel_base)"/>
+    <param name="tx_rate" value="$(arg tx_rate)"/>
+    <param name="odom_rate" value="$(arg odom_rate)"/>
+    <param name="cmd_timeout" value="$(arg cmd_timeout)"/>
+    <param name="duty_control" value="$(arg duty_control)"/>
+    <param name="servo_center" value="$(arg servo_center)"/>
+    <param name="telemetry_print_interval" value="$(arg telemetry_print_interval)"/>
+  </node>
+
+  <!-- APS 自动泊车决策主控（ROS1 底盘通信 + LKS 共享内存 + 双超声波） -->
+  <node name="aps_controller"
+        pkg="aps_auto_determination"
+        type="Python_4S_APS_20260528V1.py"
+        launch-prefix="$(arg aps_prefix)"
+        output="screen">
+    <param name="duty" value="$(arg duty)"/>
+    <param name="servo_center" value="$(arg servo_center)"/>
+    <param name="left_steer_trim" value="$(arg left_steer_trim)"/>
+    <param name="right_steer_trim" value="$(arg right_steer_trim)"/>
+    <param name="symmetric_steer_clamp" value="$(arg symmetric_steer_clamp)"/>
+    <param name="center_align_max_cm" value="$(arg center_align_max_cm)"/>
+    <param name="center_align_sum_max_cm" value="$(arg center_align_sum_max_cm)"/>
+    <param name="center_align_max_offset" value="$(arg center_align_max_offset)"/>
+    <param name="vel_scale" value="$(arg vel_scale)"/>
+    <param name="stop_wait" value="$(arg stop_wait)"/>
+    <param name="parked_settle_time" value="$(arg parked_settle_time)"/>
+    <param name="feedback_stale_timeout" value="$(arg feedback_stale_timeout)"/>
+    <param name="ultra_crosstalk_delay" value="$(arg ultra_crosstalk_delay)"/>
+    <param name="median_window" value="$(arg median_window)"/>
+    <param name="open_loop" value="$(arg open_loop)"/>
+    <param name="inter_cruise_time" value="$(arg inter_cruise_time)"/>
+    <param name="inter_cruise_distance" value="$(arg inter_cruise_distance)"/>
+    <param name="final_cruise_time" value="$(arg final_cruise_time)"/>
+    <param name="no_track_order_prior" value="$(arg no_track_order_prior)"/>
+    <param name="near_avoid_cm" value="$(arg near_avoid_cm)"/>
+    <param name="max_near_escape" value="$(arg max_near_escape)"/>
+    <param name="finish_trigger_y" value="$(arg finish_trigger_y)"/>
+    <param name="finish_cross_offset" value="$(arg finish_cross_offset)"/>
+    <param name="post_finish_curve_distance" value="$(arg post_finish_curve_distance)"/>
+    <param name="post_finish_curve_time" value="$(arg post_finish_curve_time)"/>
+    <param name="curve_ff_offset" value="$(arg curve_ff_offset)"/>
+    <param name="curve_duty_offset" value="$(arg curve_duty_offset)"/>
+    <param name="cruise_steer_gain" value="$(arg cruise_steer_gain)"/>
+    <param name="cruise_deadband" value="$(arg cruise_deadband)"/>
+    <param name="cruise_max_offset" value="$(arg cruise_max_offset)"/>
+    <param name="cruise_servo_alpha" value="$(arg cruise_servo_alpha)"/>
+    <param name="cruise_max_step" value="$(arg cruise_max_step)"/>
+    <param name="post_exit_straight_time" value="$(arg post_exit_straight_time)"/>
+    <param name="lks_center" value="$(arg lks_center)"/>
+    <param name="threshold" value="$(arg threshold)"/>
+    <param name="no_start_gate" value="$(arg no_start_gate)"/>
+  </node>
+</launch>

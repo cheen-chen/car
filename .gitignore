@@ -1,0 +1,24 @@
+# 运行时日志与 PID
+logs/
+pids/
+*.log
+*.pid
+
+# Python
+__pycache__/
+*.py[cod]
+*.egg-info/
+.venv/
+venv/
+
+# ROS 工作空间构建产物
+build/
+devel/
+install/
+.catkin_workspace
+
+# 编辑器 / 系统
+.vscode/
+.idea/
+.DS_Store
+Thumbs.db
